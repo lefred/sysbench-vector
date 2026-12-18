@@ -11,6 +11,30 @@ It answers three questions:
 3. How do `mhnsw_ef_search`, `M`, dimensions, data size and concurrent writes change the
    balance between speed and accuracy?
 
+## Glossary
+
+| Term | Meaning |
+|------|---------|
+| **Vector / embedding** | A fixed-length list of numbers (`--dimensions` values) that represents an item, such as a sentence or an image. Similar items have vectors that are close to each other. Stored in a `VECTOR(n)` column. |
+| **Dimensions** | Number of values in each vector (for example 128, 768 or 1536). More dimensions mean more data per row and more work per distance calculation. |
+| **Distance** | How far apart two vectors are. **Euclidean** is the straight-line distance. **Cosine** compares only the direction of the vectors, not their length. A smaller distance means more similar. |
+| **Nearest-neighbour search (k-NN)** | Finding the `k` vectors in a table that are closest to a query vector: `ORDER BY VEC_DISTANCE_...(v, query) LIMIT k`. |
+| **k** | The number of neighbours a search returns, the `LIMIT` of the query (`--k`). |
+| **Exact search (brute force)** | Computes the distance to every row and sorts them. Always correct but slow, since its cost grows with the table size. The script uses it as the ground truth (`IGNORE INDEX (vidx)`). |
+| **ANN (approximate nearest neighbour)** | A search that uses an index to look at only a small part of the data. Much faster than exact search, but it can miss some of the true nearest neighbours. |
+| **HNSW / MHNSW** | *Hierarchical Navigable Small World*: a graph index in which each vector is linked to some of its neighbours, over several layers. A search starts at the top layer and walks the graph towards the query. MHNSW is MariaDB's implementation, used by `VECTOR INDEX`. |
+| **M** | Maximum number of links each node keeps to its neighbours in the graph (`--m`, `M=` in the index definition). Higher M gives better recall but a larger index, slower builds and slower writes. |
+| **ef_search** | Size of the candidate list kept while walking the graph during a search (`mhnsw_ef_search`, `--ef-search`). A larger value explores more of the graph: better recall, but slower searches. MariaDB uses at least `k` candidates, so values below `k` behave like `k`. This is the main speed/accuracy trade-off at query time. |
+| **Recall@k** | Out of the `k` true nearest neighbours (from exact search), the fraction the ANN search returned. 1.0 means the ANN result is perfect, 0.9 means 9 out of 10 neighbours were found. Order within the top k does not matter. |
+| **min (recall)** | Recall of the worst single query in the set. Shows outliers that the average hides. |
+| **Filtered search** | An ANN search with an additional `WHERE` condition (here `WHERE grp = ?`). Rows that fail the condition are skipped, which can lower recall or force the search to explore more of the graph. |
+| **Cluster / grp** | The generated data is drawn around `--clusters` centres. `grp` stores the cluster of each row and is used for filtered searches. |
+| **Cluster spread** | How far points lie from their cluster centre (`--cluster-spread`). A larger spread makes clusters overlap and the search harder. |
+| **QPS** | Queries (searches) per second. |
+| **p95 / p99** | 95th / 99th percentile latency: 95% (or 99%) of the queries were faster than this value. |
+| **MHNSW cache** | Memory where MariaDB keeps the graph for fast searches (`mhnsw_max_cache_size`). If the graph does not fit, performance drops sharply. |
+| **Event** | One sysbench unit of work. In `run`, an event is the set of searches and writes given by `--searches`, `--filtered-searches`, `--inserts`, `--updates` and `--deletes`. |
+
 ## Requirements
 
 - MariaDB **11.7 or later** (tested with 12.3.4)
